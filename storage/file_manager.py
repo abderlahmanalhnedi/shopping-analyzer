@@ -34,8 +34,12 @@ def save_receipts_to_json(receipts: List[Dict[str, Any]]) -> None:
     """Save all receipts to JSON file."""
     from config import LidlConfig
     
-    with open(LidlConfig.RECEIPTS_JSON_FILE, "w", encoding="utf-8") as file:
+    # Write to a temporary file first, so that the dashboard never reads a
+    # half-written file and an interrupted run cannot destroy the data
+    temp_path = LidlConfig.RECEIPTS_JSON_FILE + ".tmp"
+    with open(temp_path, "w", encoding="utf-8") as file:
         json.dump(receipts, file, ensure_ascii=False, indent=2)
+    os.replace(temp_path, LidlConfig.RECEIPTS_JSON_FILE)
 
 
 def backup_receipts_file() -> Optional[str]:

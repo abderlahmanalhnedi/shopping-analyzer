@@ -3,3 +3,5 @@ __pycache__/
 lidl_receipts.json
 lidl_cookies.json
 lidl_receipts.json.bak
+lidl_receipts.json.tmp
+.webapp/
