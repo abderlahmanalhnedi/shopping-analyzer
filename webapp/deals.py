@@ -61,13 +61,13 @@ STAPLES = [
     Staple("Orangen", r"^orangen", r"orange", True, remind=False),
     Staple("Eier", r"^(bio|eier|fr\.).*eier|^eier", r"\beier\b(?!.*(likör|nudel|schok))"),
     Staple("Milch", r"h-milch", r"h-milch|laktosefrei.*milch", store=True),
-    Staple("Butter", r"kerrygold|irische butter", r"kerrygold|irische butter|^(?!.*(keks|erdnuss|milch|croiss|brez|kräuter)).*butter$", store=True),
+    Staple("Butter", r"kerrygold|irische butter", r"kerrygold(?!.*extra)|irische butter|^(?!.*(keks|erdnuss|milch|croiss|brez|kräuter)).*butter$", store=True),
     Staple("Mozzarella", r"^mozzarella( light)?$", r"mozzarella(?!.*(stick|pizza|gerieb))"),
     Staple("Olivenöl", r"oliven.?öl|hojiblanca", r"olivenöl", store=True),
     Staple("Sonnenblumenöl", r"sonnenblumenöl", r"sonnenblumenöl", store=True, remind=False),
     Staple("Hummus", r"hummus", r"hummus"),
     Staple("Toastbrot", r"toast|körnersandw", r"toast(?!er)|sandwich ?(brot|toast)"),
-    Staple("Hähnchen", r"hähnchen(?!.*(kebab|süß|hack))", r"hähnchen.*(steak|filet|brust|innen|schenkel|keule)", store=True),
+    Staple("Hähnchen", r"hähnchen(?!.*(kebab|süß|hack))", r"hähnchen.*(steak|filet|brust|innen)", store=True),
     Staple("Rinderhackfleisch", r"rinderhack", r"rinder-?hack", store=True, remind=False),
     Staple("Lachs", r"lachsfilet", r"lachsfilet", store=True, remind=False),
     Staple("Thunfisch", r"^thunfisch", r"thunfisch(?!.*(pizza|salat|steak))", store=True, remind=False),
@@ -153,14 +153,14 @@ def size(offer: Offer) -> str:
     return match[2] if match else ""
 
 
-def build(today: date) -> Dict[str, Any]:
+def build(today: date, current: bool = False) -> Dict[str, Any]:
     sheets = leaflets()
-    coming = [s for s in sheets if s.start >= today] or [s for s in sheets if s.end >= today]
+    coming = [s for s in sheets if s.start >= today and not current] or [s for s in sheets if s.end >= today]
     week = min(coming, key=lambda s: (s.start, -(s.end - s.start).days))
     folder = paths.STATE_DIR / "leaflets"
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():
-        if old.name != f"{week.id}.pdf":
+        if old.name != week.file:
             old.unlink()
     offers = read_offers(download(week, folder))
     lines = purchases(load_existing_receipts()[1])
@@ -179,7 +179,8 @@ def build(today: date) -> Dict[str, Any]:
             top = offer.price <= past.best.get(unit, 0) * 1.05
             if needed or staple.store or top:
                 label = {"kg": "/kg"}.get(unit, "")
-                note = f"{OFFER_MARK} {euro(offer.price)}{label} statt {euro(usual)} · bis {until}"
+                product = offer.name if len(offer.name) <= 32 else offer.name[:31] + "…"
+                note = f"{OFFER_MARK} {euro(offer.price)}{label} · {product} {size(offer)} · sonst ca. {euro(usual)}".replace("  ", " ")
                 if staple.store and top:
                     note += " · Vorrat!"
                 items.append({
@@ -232,7 +233,7 @@ def explain(today: date) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "send", "explain", "raw"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "current", "send", "explain", "raw"):
         sys.exit(__doc__)
     if sys.argv[1] == "raw":
         raw_hits()
@@ -240,7 +241,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "explain":
         explain(date.today())
         sys.exit()
-    data = build(date.today())
+    data = build(date.today(), current=sys.argv[1] == "current")
     if data["offers_read"] < 50:
         sys.exit("Der Prospekt konnte nicht richtig gelesen werden, es wird nichts geändert.")
     if sys.argv[1] == "send":

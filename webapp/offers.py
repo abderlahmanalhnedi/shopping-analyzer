@@ -26,6 +26,11 @@ class Leaflet:
     end: date
     pdf: str
 
+    @property
+    def file(self) -> str:
+        """The name changes with every new edition of the leaflet."""
+        return self.pdf.rsplit("/", 1)[-1]
+
 
 @dataclass
 class Offer:
@@ -52,7 +57,7 @@ def leaflets() -> List[Leaflet]:
 
 
 def download(leaflet: Leaflet, folder: Path) -> Path:
-    path = folder / f"{leaflet.id}.pdf"
+    path = folder / leaflet.file
     if not path.exists():
         with requests.get(leaflet.pdf, timeout=180, stream=True) as reply:
             reply.raise_for_status()
@@ -113,13 +118,32 @@ def page_offers(page, number: int) -> Iterator[Offer]:
         if name and details and any(DETAIL.match(t) for t in details):
             products.append((block["box"], " ".join(name), " ".join(details)))
     for box, name, details in products:
-        if not prices:
-            return
-        pbox, _, price = min(prices, key=lambda p: _gap(p[0], box))
-        # The price must not belong to another product that is closer to it
-        mine = _gap(pbox, box)
-        if mine < 60 and mine <= min(_gap(pbox, other) for other, _, _ in products) + 0.1:
-            yield Offer(_join(name), _join(details), price, number, round(mine), always)
+        name, details = _join(name), _join(details)
+        expected = _expected(details)
+        if expected:
+            # The printed price per kg confirms which price belongs to it
+            fitting = [p for p in prices if abs(p[2] - expected) <= max(0.02, 0.01 * expected)]
+        else:
+            # The price must not belong to another product that is closer to it
+            fitting = [
+                p for p in prices if _gap(p[0], box) < 60
+                and _gap(p[0], box) <= min(_gap(p[0], other) for other, _, _ in products) + 0.1
+            ]
+        if fitting:
+            pbox, _, price = min(fitting, key=lambda p: _gap(p[0], box))
+            yield Offer(name, details, price, number, round(_gap(pbox, box)), always)
+
+
+def _expected(details: str) -> Optional[float]:
+    """The pack price worked out from "Je 500 g 1 kg = 3.18"."""
+    per = re.search(r"1 (kg|l) ?= ?(\d+\.\d\d)", details)
+    pack = re.search(r"[Jj]e (?:ca\. )?(?:(\d+) ?x ?)?(\d+(?:,\d+)?) ?(kg|g|ml|l)\b", details)
+    if not per or not pack or "/" in details[pack.start():pack.end() + 2]:
+        return None
+    amount = float(pack[2].replace(",", ".")) * (int(pack[1]) if pack[1] else 1)
+    if pack[3] in ("g", "ml"):
+        amount /= 1000
+    return amount * float(per[2])
 
 
 def read_offers(path: Path) -> List[Offer]:
