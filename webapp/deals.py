@@ -200,6 +200,24 @@ def send(result: Dict[str, Any]) -> None:
     requests.post(config["webhook"], json=result, timeout=30).raise_for_status()
 
 
+def raw_hits() -> None:
+    """Print the leaflet lines with staple names, to see what the reader misses."""
+    import pymupdf
+
+    folder = paths.STATE_DIR / "leaflets"
+    for sheet in leaflets():
+        path = download(sheet, folder)
+        known = " ".join(o.name.lower() for o in read_offers(path))
+        print(f"## {sheet.start} {sheet.pdf[-8:]}")
+        with pymupdf.open(path) as document:
+            for number, page in enumerate(document, 1):
+                text = [re.sub("\u00ad", "", l).strip() for l in page.get_text().splitlines()]
+                for index, line in enumerate(text):
+                    if any(re.search(s.leaflet, line, re.I) for s in STAPLES):
+                        mark = "ok" if line.lower()[:12] in known else "MISSED"
+                        print(f"{number} {mark} [{line[:45]}] {' / '.join(text[index + 1:index + 5])[:80]}")
+
+
 def explain(today: date) -> None:
     """Print every leaflet offer that matches a staple, also the rejected ones."""
     lines = purchases(load_existing_receipts()[1])
@@ -214,8 +232,11 @@ def explain(today: date) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "send", "explain"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "send", "explain", "raw"):
         sys.exit(__doc__)
+    if sys.argv[1] == "raw":
+        raw_hits()
+        sys.exit()
     if sys.argv[1] == "explain":
         explain(date.today())
         sys.exit()
