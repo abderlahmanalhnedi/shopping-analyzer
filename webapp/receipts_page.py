@@ -49,6 +49,12 @@ def start(mode: str) -> None:
             break
 
 
+# Coming back from the Lidl login ("Fertig"): fetch right away
+if "abrufen" in st.query_params:
+    st.query_params.clear()
+    if not jobs.is_running():
+        start("auto")
+
 running = jobs.is_running()
 status = jobs.read_status()
 stored = count_receipts()
