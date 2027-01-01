@@ -98,6 +98,38 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+cat > /etc/systemd/system/shopping-deals.service <<UNIT
+[Unit]
+Description=Shopping Analyzer: Angebote an Home Assistant und Bring! geben
+After=network-online.target
+Wants=network-online.target
+# erst aktiv, wenn die Verbindung zu Home Assistant eingerichtet ist
+ConditionPathExists=$STATE/homeassistant.json
+
+[Service]
+Type=oneshot
+User=$APP_USER
+WorkingDirectory=$APP
+Environment=HOME=$STATE SHOPPING_STATE_DIR=$STATE LANG=C.UTF-8
+ExecStart=$APP/venv/bin/python -m webapp.deals send
+Restart=on-failure
+RestartSec=20min
+UMask=0077
+NoNewPrivileges=true
+UNIT
+cat > /etc/systemd/system/shopping-deals.timer <<UNIT
+[Unit]
+Description=Shopping Analyzer: Angebote am Sonntag und Mittwoch prüfen
+
+[Timer]
+OnCalendar=Sun,Wed *-*-* 18:10
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 install -m 644 deploy/nginx.conf /etc/nginx/sites-available/shopping-analyzer
 ln -sf ../sites-available/shopping-analyzer /etc/nginx/sites-enabled/shopping-analyzer
 rm -f /etc/nginx/sites-enabled/default
@@ -105,9 +137,9 @@ nginx -t -q
 
 SERVICES=(shopping-login shopping-web shopping-display shopping-browser shopping-novnc)
 systemctl daemon-reload
-systemctl enable -q "${SERVICES[@]}" nginx shopping-update.timer
+systemctl enable -q "${SERVICES[@]}" nginx shopping-update.timer shopping-deals.timer
 systemctl restart "${SERVICES[@]}" nginx
-systemctl restart shopping-update.timer
+systemctl restart shopping-update.timer shopping-deals.timer
 
 echo "== Prüfen"
 ok=0

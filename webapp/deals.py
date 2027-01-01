@@ -18,11 +18,12 @@ from storage import parse_purchase_date
 from storage.file_manager import load_existing_receipts
 
 from . import paths
-from .offers import Offer, download, leaflets, read_offers
+from .offers import Leaflet, Offer, download, leaflets, read_offers
 
 OFFER_MARK, DUE_MARK = "🏷️", "🔁"
 CHEAPER = 0.92  # an offer counts from 8 % below the usual price
 CONFIG_FILE = paths.STATE_DIR / "homeassistant.json"
+SENT_FILE = paths.STATE_DIR / "deals-sent.json"
 
 
 @dataclass
@@ -153,10 +154,19 @@ def size(offer: Offer) -> str:
     return match[2] if match else ""
 
 
+def pick_week(sheets: List[Leaflet], today: date, current: bool) -> Leaflet:
+    """On the weekend the coming week, otherwise the week that is running."""
+    running = [s for s in sheets if s.start <= today <= s.end]
+    coming = [s for s in sheets if s.start > today]
+    chosen = (running or coming) if current or today.weekday() < 5 else (coming or running)
+    if not chosen:
+        raise SystemExit("Es gibt gerade keinen passenden Prospekt.")
+    # Short leaflets in the same week only have single topics, like fireworks
+    return min(chosen, key=lambda s: (s.start, s.start - s.end))
+
+
 def build(today: date, current: bool = False) -> Dict[str, Any]:
-    sheets = leaflets()
-    coming = [s for s in sheets if s.start >= today and not current] or [s for s in sheets if s.end >= today]
-    week = min(coming, key=lambda s: (s.start, -(s.end - s.start).days))
+    week = pick_week(leaflets(), today, current)
     folder = paths.STATE_DIR / "leaflets"
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():
@@ -196,9 +206,22 @@ def build(today: date, current: bool = False) -> Dict[str, Any]:
     }
 
 
-def send(result: Dict[str, Any]) -> None:
-    config = json.loads(CONFIG_FILE.read_text())
-    requests.post(config["webhook"], json=result, timeout=30).raise_for_status()
+def send(result: Dict[str, Any]) -> int:
+    """Send what is new since the last run. Returns the number of items."""
+    try:
+        sent = json.loads(SENT_FILE.read_text())
+    except FileNotFoundError:
+        sent = {}
+    new_week = sent.get("start") != result["start"]
+    # Items sent before may have been bought or removed, so never send them twice
+    known = [] if new_week else sent["names"]
+    items = [i for i in result["items"] if i["name"] not in known and (new_week or i["kind"] == "offer")]
+    if items or new_week:
+        config = json.loads(CONFIG_FILE.read_text())
+        payload = {**result, "items": items, "replace": new_week}
+        requests.post(config["webhook"], json=payload, timeout=30).raise_for_status()
+        SENT_FILE.write_text(json.dumps({"start": result["start"], "names": known + [i["name"] for i in items]}))
+    return len(items)
 
 
 def raw_hits() -> None:
@@ -245,7 +268,7 @@ if __name__ == "__main__":
     if data["offers_read"] < 50:
         sys.exit("Der Prospekt konnte nicht richtig gelesen werden, es wird nichts geändert.")
     if sys.argv[1] == "send":
-        send(data)
+        print("gesendet:", send(data))
     print(data["week"], data["offers_read"])
     for i in data["items"]:
         print(i["name"], "|", i["note"], "|", i.get("product", ""), "|", i.get("size", ""), "| S.", i.get("page", ""))

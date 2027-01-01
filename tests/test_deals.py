@@ -37,3 +37,29 @@ def test_only_real_offers_for_the_same_unit_count():
         offer("Rispentomaten", "Ursprung: Spanien Je 500 g", 1.49),  # unit without own price
     ):
         assert best_offer(TOMATO, [other], past) is None
+
+
+def test_week_choice_and_nothing_is_sent_twice(tmp_path, monkeypatch):
+    import json
+    from webapp import deals
+    from webapp.offers import Leaflet
+
+    now = Leaflet("a", date(2026, 12, 28), date(2027, 1, 2), "x")
+    fireworks = Leaflet("b", date(2026, 12, 29), date(2027, 1, 1), "x")
+    coming = Leaflet("c", date(2027, 1, 4), date(2027, 1, 9), "x")
+    sheets = [fireworks, now, coming]
+    assert deals.pick_week(sheets, date(2026, 12, 30), False) is now
+    assert deals.pick_week(sheets, date(2027, 1, 3), False) is coming
+
+    posts = []
+    monkeypatch.setattr(deals, "SENT_FILE", tmp_path / "sent.json")
+    monkeypatch.setattr(deals, "CONFIG_FILE", tmp_path / "ha.json")
+    (tmp_path / "ha.json").write_text(json.dumps({"webhook": "http://x"}))
+    reply = type("R", (), {"raise_for_status": lambda self: None})()
+    monkeypatch.setattr(deals.requests, "post", lambda url, json, timeout: posts.append(json) or reply)
+    a, b, c = ({"name": n, "kind": k} for n, k in (("A", "offer"), ("B", "due"), ("C", "offer")))
+    assert deals.send({"start": "1", "items": [a, b]}) == 2
+    assert deals.send({"start": "1", "items": [a, b]}) == 0
+    assert deals.send({"start": "1", "items": [a, c, {"name": "D", "kind": "due"}]}) == 1
+    assert deals.send({"start": "2", "items": [a]}) == 1
+    assert [p["replace"] for p in posts] == [True, False, True]
