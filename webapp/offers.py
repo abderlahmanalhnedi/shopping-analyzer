@@ -69,6 +69,12 @@ def _gap(a, b) -> float:
     return (dx * dx + dy * dy) ** 0.5
 
 
+def _join(text: str) -> str:
+    """Undo the hyphenation of the leaflet."""
+    text = re.sub("\u00ad ?", "", text)
+    return re.sub(r"(?<=[a-zäöüß])- (?=[a-zäöüß])(?!und |oder )", "", text)
+
+
 def _price(text: str) -> Optional[float]:
     m = PRICE.match(text.replace(" ", ""))
     if not m:
@@ -113,7 +119,7 @@ def page_offers(page, number: int) -> Iterator[Offer]:
         # The price must not belong to another product that is closer to it
         mine = _gap(pbox, box)
         if mine < 60 and mine <= min(_gap(pbox, other) for other, _, _ in products) + 0.1:
-            yield Offer(name.replace("- ", "-"), details, price, number, round(mine), always)
+            yield Offer(_join(name), _join(details), price, number, round(mine), always)
 
 
 def read_offers(path: Path) -> List[Offer]:
