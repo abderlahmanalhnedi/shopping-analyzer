@@ -10,7 +10,7 @@ import streamlit as st
 from config import LidlConfig
 from webapp import jobs, paths
 
-BROWSER_URL = "/browser/vnc.html?autoconnect=1&resize=remote&path=browser/websockify"
+LOGIN_URL = "/lidl"
 
 st.set_page_config(layout="centered", page_title="Kassenbons holen")
 
@@ -78,16 +78,16 @@ login_first = not stored or status.get("login_needed", False)
 
 st.subheader("1. Bei Lidl Plus anmelden")
 st.write(
-    "Öffnet den Browser auf deinem Server. Melde dich dort bei Lidl Plus an und "
-    "komm danach hierher zurück. Die Anmeldung bleibt gespeichert."
+    "Öffnet die Lidl-Seite auf deinem Server, auch vom Handy aus. Am besten meldest "
+    "du dich mit E-Mail und Lidl-Passwort an. Die Anmeldung bleibt gespeichert."
 )
-st.link_button("Lidl-Anmeldung öffnen", BROWSER_URL, type="primary" if login_first else "secondary")
+st.link_button("Lidl-Anmeldung öffnen", LOGIN_URL, type="primary" if login_first else "secondary")
 
 st.subheader("2. Kassenbons abrufen")
 if running:
     progress()
 else:
-    st.write("Neue Kassenbons kommen auch jede Nacht automatisch dazu.")
+    st.write("Neue Kassenbons kommen auch automatisch dazu, viermal am Tag.")
     if st.button("Jetzt aktualisieren" if stored else "Alle Kassenbons holen", type="secondary" if login_first else "primary"):
         start("auto")
         st.rerun()

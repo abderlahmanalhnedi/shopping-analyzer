@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bei Lidl anmelden</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --fg: #1f2925; --line: #c9d1cd; --soft: #eef2f0; --accent: #445E55; }
+@media (prefers-color-scheme: dark) { :root { --bg: #161b19; --fg: #eef2f0; --line: #3d4843; --soft: #26302c; --accent: #54766a; } }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, sans-serif; }
+header, footer { padding: 8px 12px; flex: none; }
+header { display: flex; align-items: center; gap: 8px; }
+header strong { flex: 1; }
+footer { border-top: 1px solid var(--line); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+#screen { flex: 1; min-height: 0; overflow: hidden; background: var(--soft); }
+button, a.button, input { font: inherit; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--fg); padding: 0 12px; }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
+button.main, a.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+.row { display: flex; gap: 8px; margin-top: 8px; }
+.row > * { flex: 1; white-space: nowrap; }
+.row > input { flex: 1 1 0; min-width: 0; background: var(--bg); }
+.row > .fixed { flex: none; }
+#status { margin: 0; font-size: 15px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Bei Lidl anmelden</strong>
+  <button type="button" data-action="back">Zurück</button>
+  <a class="button main" href="/kassenbons">Fertig</a>
+</header>
+<div id="screen"></div>
+<footer>
+  <p id="status" role="status">Verbinde …</p>
+  <form class="row" id="form" autocomplete="on">
+    <input id="text" type="text" aria-label="Text für das Feld auf der Lidl-Seite" placeholder="Text eingeben" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username">
+    <button type="button" class="fixed" id="secret" aria-pressed="false">Passwort</button>
+    <button class="fixed main">Einfügen</button>
+  </form>
+  <div class="row">
+    <button type="button" data-action="clear">Feld leeren</button>
+    <button type="button" data-action="enter">Enter</button>
+    <button type="button" data-action="up" aria-label="Nach oben scrollen">▲</button>
+    <button type="button" data-action="down" aria-label="Nach unten scrollen">▼</button>
+  </div>
+</footer>
+<script type="module">
+import RFB from "/browser/core/rfb.js";
+
+const $ = (id) => document.getElementById(id);
+const HINT = "Tippe oben in ein Feld, schreib hier unten und drück „Einfügen“.";
+const KEY = { enter: 0xff0d, up: 0xff55, down: 0xff56, left: 0xff51, backspace: 0xff08, ctrl: 0xffe3, alt: 0xffe9, a: 0x61 };
+let rfb, connected = false;
+
+function connect() {
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  rfb = new RFB($("screen"), `${scheme}://${location.host}/browser/websockify`);
+  rfb.resizeSession = true;
+  rfb.scaleViewport = true;
+  rfb.addEventListener("connect", () => { connected = true; $("status").textContent = HINT; });
+  rfb.addEventListener("disconnect", () => {
+    connected = false;
+    $("status").textContent = "Verbindung getrennt, verbinde neu …";
+    setTimeout(connect, 2000);
+  });
+}
+
+function combo(modifier, key) {
+  rfb.sendKey(modifier, null, true);
+  rfb.sendKey(key, null);
+  rfb.sendKey(modifier, null, false);
+}
+
+const actions = {
+  back: () => combo(KEY.alt, KEY.left),
+  clear: () => { combo(KEY.ctrl, KEY.a); rfb.sendKey(KEY.backspace, null); },
+  enter: () => rfb.sendKey(KEY.enter, null),
+  up: () => rfb.sendKey(KEY.up, null),
+  down: () => rfb.sendKey(KEY.down, null),
+};
+for (const button of document.querySelectorAll("[data-action]")) {
+  button.addEventListener("click", () => connected && actions[button.dataset.action]());
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!connected) return;
+  for (const char of $("text").value) {
+    const code = char.codePointAt(0);
+    rfb.sendKey(code < 0x100 ? code : 0x01000000 | code, null);
+  }
+  $("text").value = "";
+  $("text").blur();
+});
+
+// As a password field, the phone offers its saved passwords
+$("secret").addEventListener("click", () => {
+  const secret = $("text").type === "text";
+  $("text").type = secret ? "password" : "text";
+  $("text").autocomplete = secret ? "current-password" : "username";
+  $("text").placeholder = secret ? "Passwort eingeben" : "Text eingeben";
+  $("secret").textContent = secret ? "Text" : "Passwort";
+  $("secret").setAttribute("aria-pressed", String(secret));
+  $("text").focus();
+});
+
+connect();
+</script>
+</body>
+</html>

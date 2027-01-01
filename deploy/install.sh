@@ -78,7 +78,8 @@ User=$APP_USER
 WorkingDirectory=$APP
 Environment=HOME=$STATE SHOPPING_STATE_DIR=$STATE LANG=C.UTF-8
 # Firefox lädt die Lidl-Seite beim Start neu und erneuert so die Anmeldung
-ExecStartPre=+/usr/bin/systemctl restart shopping-browser.service
+# (nicht, solange jemand die Lidl-Seite geöffnet hat)
+ExecStartPre=+/bin/sh -c 'ss -Htn state established "sport = :5901" | grep -q . || systemctl restart shopping-browser.service'
 ExecStartPre=/usr/bin/sleep 45
 ExecStart=$APP/venv/bin/python -m webapp.jobs auto
 UMask=0077
@@ -86,10 +87,10 @@ NoNewPrivileges=true
 UNIT
 cat > /etc/systemd/system/shopping-update.timer <<UNIT
 [Unit]
-Description=Shopping Analyzer: jede Nacht aktualisieren
+Description=Shopping Analyzer: viermal am Tag aktualisieren
 
 [Timer]
-OnCalendar=*-*-* 03:30
+OnCalendar=*-*-* 03,09,15,21:30
 RandomizedDelaySec=30min
 Persistent=true
 
@@ -106,7 +107,7 @@ SERVICES=(shopping-login shopping-web shopping-display shopping-browser shopping
 systemctl daemon-reload
 systemctl enable -q "${SERVICES[@]}" nginx shopping-update.timer
 systemctl restart "${SERVICES[@]}" nginx
-systemctl start shopping-update.timer
+systemctl restart shopping-update.timer
 
 echo "== Prüfen"
 ok=0

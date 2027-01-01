@@ -23,8 +23,8 @@ Anpassen über Umgebungsvariablen, zum Beispiel `IPCONF=192.168.1.50/24,gw=192.1
 | `nginx` | einziger offener Port (80), prüft bei jeder Anfrage die Anmeldung |
 | `shopping-login` | Passwort und Sitzung |
 | `shopping-web` | Dashboard und Seite „Kassenbons holen“ (Streamlit) |
-| `shopping-display`, `shopping-browser`, `shopping-novnc` | Firefox für die Lidl-Anmeldung, unter `/browser/` |
-| `shopping-update.timer` | ruft jede Nacht neue Kassenbons ab |
+| `shopping-display`, `shopping-browser`, `shopping-novnc` | Firefox für die Lidl-Anmeldung, bedient über `/lidl` |
+| `shopping-update.timer` | ruft viermal am Tag neue Kassenbons ab |
 
 - Kassenbons: `/opt/shopping-analyzer/lidl_receipts.json`
 - Passwort-Hash, Firefox-Profil mit Lidl-Anmeldung, Protokoll: `/var/lib/shopping-analyzer`
