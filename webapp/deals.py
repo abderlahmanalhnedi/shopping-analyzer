@@ -190,9 +190,9 @@ def build(today: date, current: bool = False) -> Dict[str, Any]:
             if needed or staple.store or top:
                 label = {"kg": "/kg"}.get(unit, "")
                 product = offer.name if len(offer.name) <= 32 else offer.name[:31] + "…"
-                note = f"{OFFER_MARK} {euro(offer.price)}{label} · {product} {size(offer)} · sonst ca. {euro(usual)}".replace("  ", " ")
-                if staple.store and top:
-                    note += " · Vorrat!"
+                # Bring! cuts the note after about 30 characters: prices first
+                stock = " · Vorrat!" if staple.store and top else ""
+                note = f"{OFFER_MARK} {euro(offer.price)}{label} statt ~{euro(usual)}{stock} · {product} {size(offer)}".strip()
                 items.append({
                     "name": staple.bring, "note": note, "kind": "offer", "product": offer.name,
                     "size": size(offer), "save": round(1 - offer.price / usual, 2), "page": offer.page,
