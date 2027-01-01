@@ -171,7 +171,7 @@ def build(today: date) -> Dict[str, Any]:
         past = history(staple, lines, today)
         due = past.last + timedelta(days=round(past.gap)) if past.gap else None
         # A product that was not bought for a long time is no longer a habit
-        active = due is not None and (today - past.last).days <= 3 * past.gap + 7
+        active = due is not None and (today - past.last).days <= 2 * past.gap + 7
         needed = active and due <= week.end
         deal = best_offer(staple, offers, past)
         if deal:
@@ -200,9 +200,25 @@ def send(result: Dict[str, Any]) -> None:
     requests.post(config["webhook"], json=result, timeout=30).raise_for_status()
 
 
+def explain(today: date) -> None:
+    """Print every leaflet offer that matches a staple, also the rejected ones."""
+    lines = purchases(load_existing_receipts()[1])
+    for path in (paths.STATE_DIR / "leaflets").glob("*.pdf"):
+        offers = read_offers(path)
+        for staple in STAPLES:
+            past = history(staple, lines, today)
+            print(f"{staple.bring} usual {past.usual} best {past.best}")
+            for o in offers:
+                if re.search(staple.leaflet, o.name, re.I):
+                    print(f"   p{o.page}{' always' if o.always else ''} {o.price} {offer_unit(o)} [{o.name[:40]}] {o.details[:90]}")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "send"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("preview", "send", "explain"):
         sys.exit(__doc__)
+    if sys.argv[1] == "explain":
+        explain(date.today())
+        sys.exit()
     data = build(date.today())
     if data["offers_read"] < 50:
         sys.exit("Der Prospekt konnte nicht richtig gelesen werden, es wird nichts geändert.")
