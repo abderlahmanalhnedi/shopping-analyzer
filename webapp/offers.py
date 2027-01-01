@@ -1,18 +1,18 @@
-"""Explore the public Lidl leaflets (prints what they contain)."""
-import json, re, collections, html
-import requests
-S = requests.Session()
-t = S.get("https://www.lidl.de/c/online-prospekte/s10005610", timeout=25).text
-ids = list(dict.fromkeys(re.findall(r"/l/prospekte/(aktionsprospekt-[a-z0-9-]+)", t)))
-print(ids)
-v = S.get(f"https://www.lidl.de/l/prospekte/{ids[-1]}/ar/0", timeout=25)
-print("VIEW", v.status_code, len(v.text), v.url, set(re.findall(r"https://[a-z.-]*(?:leaflet|schwarz)[a-z./0-9-]*", v.text)))
-for i in ids:
-    r = S.get("https://endpoints.leaflets.schwarz/v4/flyer", params={"flyer_identifier": i, "region_id": 0, "region_code": 0}, timeout=25)
-    print("FLY", i, r.status_code, len(r.text))
-    if not r.ok: print(r.text[:200]); continue
-    f = r.json().get("flyer", r.json())
-    print(list(f)[:60]); print({k: f.get(k) for k in ("title", "startDate", "endDate", "offerStartDate", "offerEndDate", "pdfUrl", "hiResPdfUrl")})
-    pr = f.get("products") or {}; pr = list(pr.values()) if isinstance(pr, dict) else pr
-    print("PRODUCTS", len(pr), json.dumps(pr[:1], ensure_ascii=False)[:700]); print("TITLES", "; ".join(f"{p.get('title')}={p.get('price')}" for p in pr[:70]))
-    pg = f.get("pages") or []; print("PAGES", len(pg), json.dumps(pg[1] if len(pg) > 1 else pg, ensure_ascii=False)[:600])
+"""Explore the text layout of the official leaflet PDF."""
+import subprocess, sys, requests, re
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--target", "/tmp/pm", "pymupdf"], check=True); sys.path.insert(0, "/tmp/pm")
+import pymupdf
+f = requests.get("https://endpoints.leaflets.schwarz/v4/flyer", params={"flyer_identifier": "aktionsprospekt-04-01-2027-09-01-2027-33b63b", "region_id": 0, "region_code": 0}, timeout=25).json()["flyer"]
+b = requests.get(f["pdfUrl"], timeout=120).content; open("/tmp/l.pdf", "wb").write(b)
+d = pymupdf.open("/tmp/l.pdf"); print(len(b), len(d), d[0].rect)
+for n, p in enumerate(d):
+    t = p.get_text()
+    print(n + 1, len(t), len(re.findall(r"kg|g-Packung|Stück|Packung", t)), len(re.findall(r"\d+[.,]\d\d", t)), end=" | ")
+print()
+for n in (1, 2, 4):
+    print("#### PAGE", n + 1)
+    for bl in d[n].get_text("dict")["blocks"]:
+        for l in bl.get("lines", []):
+            s = "".join(x["text"] for x in l["spans"]).strip()
+            if s: print(f'{l["bbox"][0]:.0f},{l["bbox"][1]:.0f},{l["bbox"][2]:.0f},{l["bbox"][3]:.0f},{l["spans"][0]["size"]:.0f}:{s[:60]}', end=" ¦ ")
+    print()
